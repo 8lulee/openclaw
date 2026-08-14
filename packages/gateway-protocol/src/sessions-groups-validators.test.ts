@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  validateSessionsGroupsDefaultsListResult,
   validateSessionsGroupsListResult,
   validateSessionsGroupsMutationResult,
   validateSessionsGroupsUpdateParams,
@@ -15,6 +16,11 @@ describe("session group result validators", () => {
     expect(
       validateSessionsGroupsListResult({
         groups: [{ name: "Client", position: 0, cwd: "/repos/client", worktree: true }],
+      }),
+    ).toBe(false);
+    expect(
+      validateSessionsGroupsDefaultsListResult({
+        defaults: [{ name: "Client", cwd: "/repos/client", worktree: true }],
       }),
     ).toBe(true);
     expect(validateSessionsGroupsUpdateParams({ name: "Client", cwd: null, worktree: false })).toBe(

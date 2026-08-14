@@ -7,7 +7,7 @@ import { resolveAllAgentSessionStoreTargetsSync } from "../config/sessions.js";
 import { applySessionEntryReplacements } from "../config/sessions/session-accessor.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../infra/kysely-sync.js";
-import { ensureColumn } from "../state/openclaw-state-db-schema-helpers.js";
+import { ensureColumn, tableHasColumn } from "../state/openclaw-state-db-schema-helpers.js";
 import type { DB as OpenClawStateKyselyDatabase } from "../state/openclaw-state-db.generated.js";
 import {
   openOpenClawStateDatabase,
@@ -22,6 +22,10 @@ import { SessionMutationAuthorizationChangedError } from "./session-sharing.js";
 type SessionGroupRecord = {
   name: string;
   position: number;
+};
+
+type SessionGroupDefaultsRecord = {
+  name: string;
   cwd?: string;
   worktree?: boolean;
 };
@@ -80,6 +84,12 @@ function ensureSessionGroupDefaultsSchema(env: NodeJS.ProcessEnv): void {
   ensuredSessionGroupDefaultsDatabases.add(database.db);
 }
 
+function hasSessionGroupDefaultsSchema(db: DatabaseSync): boolean {
+  return (
+    tableHasColumn(db, "session_groups", "cwd") && tableHasColumn(db, "session_groups", "worktree")
+  );
+}
+
 function normalizeGroupNames(names: readonly string[]): string[] {
   const seen = new Set<string>();
   const normalized: string[] = [];
@@ -127,22 +137,40 @@ function normalizeSidebarSectionOrder(
 }
 
 export function listSessionGroups(env: NodeJS.ProcessEnv = process.env): SessionGroupRecord[] {
-  ensureSessionGroupDefaultsSchema(env);
   const db = dbFor(env);
   const query = kyselyFor(db)
     .selectFrom("session_groups")
-    .select(["name", "position", "cwd", "worktree"])
+    .select(["name", "position"])
     .orderBy("position", "asc")
     .orderBy("name", "asc");
-  return executeSqliteQuerySync(db, query).rows.map((row) => {
-    const group: SessionGroupRecord = { name: row.name, position: row.position };
-    if (row.cwd) {
-      group.cwd = row.cwd;
+  return executeSqliteQuerySync(db, query).rows;
+}
+
+export function listSessionGroupDefaults(
+  env: NodeJS.ProcessEnv = process.env,
+): SessionGroupDefaultsRecord[] {
+  const db = dbFor(env);
+  if (!hasSessionGroupDefaultsSchema(db)) {
+    return [];
+  }
+  return executeSqliteQuerySync(
+    db,
+    kyselyFor(db)
+      .selectFrom("session_groups")
+      .select(["name", "cwd", "worktree"])
+      .orderBy("position", "asc")
+      .orderBy("name", "asc"),
+  ).rows.flatMap((row) => {
+    if (!row.cwd && row.worktree === null) {
+      return [];
     }
-    if (row.worktree !== null) {
-      group.worktree = row.worktree === 1;
-    }
-    return group;
+    return [
+      {
+        name: row.name,
+        ...(row.cwd ? { cwd: row.cwd } : {}),
+        ...(row.worktree === null ? {} : { worktree: row.worktree === 1 }),
+      },
+    ];
   });
 }
 
@@ -165,7 +193,6 @@ export function putSessionGroups(
   sectionOrder?: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): SessionGroupRecord[] {
-  ensureSessionGroupDefaultsSchema(env);
   const normalized = normalizeGroupNames(names);
   const normalizedSectionOrder =
     sectionOrder === undefined ? undefined : normalizeSidebarSectionOrder(sectionOrder, normalized);
@@ -176,22 +203,32 @@ export function putSessionGroups(
   runOpenClawStateWriteTransaction(
     ({ db }) => {
       const kysely = kyselyFor(db);
-      const existing = new Map(
-        executeSqliteQuerySync(
-          db,
-          kysely.selectFrom("session_groups").select(["name", "created_at", "cwd", "worktree"]),
-        ).rows.map((row) => [row.name, row]),
-      );
+      const defaultsSchema = hasSessionGroupDefaultsSchema(db);
+      const existing = defaultsSchema
+        ? new Map(
+            executeSqliteQuerySync(
+              db,
+              kysely.selectFrom("session_groups").select(["name", "created_at", "cwd", "worktree"]),
+            ).rows.map((row) => [row.name, row]),
+          )
+        : new Map(
+            executeSqliteQuerySync(
+              db,
+              kysely.selectFrom("session_groups").select(["name", "created_at"]),
+            ).rows.map((row) => [row.name, { ...row, cwd: null, worktree: null }]),
+          );
       executeSqliteQuerySync(db, kysely.deleteFrom("session_groups"));
       normalized.forEach((name, position) => {
+        const previous = existing.get(name);
         executeSqliteQuerySync(
           db,
           kysely.insertInto("session_groups").values({
             name,
             position,
-            created_at: existing.get(name)?.created_at ?? now,
-            cwd: existing.get(name)?.cwd ?? null,
-            worktree: existing.get(name)?.worktree ?? null,
+            created_at: previous?.created_at ?? now,
+            ...(defaultsSchema
+              ? { cwd: previous?.cwd ?? null, worktree: previous?.worktree ?? null }
+              : {}),
           }),
         );
       });
@@ -220,7 +257,6 @@ export function ensureSessionGroupRegistered(
   name: string,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  ensureSessionGroupDefaultsSchema(env);
   const normalized = normalizeOptionalString(name);
   if (!normalized) {
     return false;
@@ -256,11 +292,11 @@ export function ensureSessionGroupRegistered(
 }
 
 function renameCatalogEntry(from: string, to: string, env: NodeJS.ProcessEnv): void {
-  ensureSessionGroupDefaultsSchema(env);
   ensureSidebarSectionsSchema(env);
   runOpenClawStateWriteTransaction(
     ({ db }) => {
       const kysely = kyselyFor(db);
+      const defaultsSchema = hasSessionGroupDefaultsSchema(db);
       const source = executeSqliteQuerySync(
         db,
         kysely.selectFrom("session_groups").selectAll().where("name", "=", from).limit(1),
@@ -305,8 +341,9 @@ function renameCatalogEntry(from: string, to: string, env: NodeJS.ProcessEnv): v
           name: to,
           position: source?.position ?? 0,
           created_at: source?.created_at ?? Date.now(),
-          cwd: source?.cwd ?? null,
-          worktree: source?.worktree ?? null,
+          ...(defaultsSchema
+            ? { cwd: source?.cwd ?? null, worktree: source?.worktree ?? null }
+            : {}),
         }),
       );
     },

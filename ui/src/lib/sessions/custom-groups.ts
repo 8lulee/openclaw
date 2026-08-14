@@ -11,6 +11,8 @@ export type SessionGroupSettings = {
   worktree?: boolean;
 };
 
+export type SessionGroupDefaults = Omit<SessionGroupSettings, "position">;
+
 export function readSessionCustomGroups(payload: unknown): SessionGroupSettings[] {
   const groups = (payload as { groups?: unknown } | null)?.groups;
   if (!Array.isArray(groups)) {
@@ -22,7 +24,6 @@ export function readSessionCustomGroups(payload: unknown): SessionGroupSettings[
     if (!name) {
       return [];
     }
-    const cwd = typeof group?.cwd === "string" ? group.cwd.trim() : "";
     return [
       {
         name,
@@ -30,10 +31,41 @@ export function readSessionCustomGroups(payload: unknown): SessionGroupSettings[
           typeof group?.position === "number" && Number.isSafeInteger(group.position)
             ? group.position
             : index,
+      },
+    ];
+  });
+}
+
+export function readSessionGroupDefaults(payload: unknown): SessionGroupDefaults[] {
+  const defaults = (payload as { defaults?: unknown } | null)?.defaults;
+  if (!Array.isArray(defaults)) {
+    return [];
+  }
+  return defaults.flatMap((entry) => {
+    const group = entry as Record<string, unknown> | null;
+    const name = typeof group?.name === "string" ? group.name.trim() : "";
+    if (!name) {
+      return [];
+    }
+    const cwd = typeof group?.cwd === "string" ? group.cwd.trim() : "";
+    return [
+      {
+        name,
         ...(cwd ? { cwd } : {}),
         ...(typeof group?.worktree === "boolean" ? { worktree: group.worktree } : {}),
       },
     ];
+  });
+}
+
+export function mergeSessionGroupDefaults(
+  groups: readonly SessionGroupSettings[],
+  defaults: readonly SessionGroupDefaults[],
+): SessionGroupSettings[] {
+  const defaultsByName = new Map(defaults.map((entry) => [entry.name, entry]));
+  return groups.map((group) => {
+    const saved = defaultsByName.get(group.name);
+    return saved ? { ...group, ...saved } : group;
   });
 }
 

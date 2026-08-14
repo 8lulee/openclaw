@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   ErrorCodes,
   errorShape,
+  validateSessionsGroupsDefaultsListParams,
   validateSessionsGroupsDeleteParams,
   validateSessionsGroupsListParams,
   validateSessionsGroupsPutParams,
@@ -12,6 +13,7 @@ import {
 import { formatErrorMessage } from "../../infra/errors.js";
 import {
   deleteSessionGroup,
+  listSessionGroupDefaults,
   listSidebarSectionOrder,
   listSessionGroups,
   putSessionGroups,
@@ -24,6 +26,19 @@ import type { GatewayRequestHandlers } from "./types.js";
 import { assertValidParams } from "./validation.js";
 
 export const sessionGroupHandlers: GatewayRequestHandlers = {
+  "sessions.groups.defaults.list": async ({ params, respond }) => {
+    if (
+      !assertValidParams(
+        params,
+        validateSessionsGroupsDefaultsListParams,
+        "sessions.groups.defaults.list",
+        respond,
+      )
+    ) {
+      return;
+    }
+    respond(true, { defaults: listSessionGroupDefaults() }, undefined);
+  },
   "sessions.groups.list": async ({ params, respond }) => {
     if (
       !assertValidParams(params, validateSessionsGroupsListParams, "sessions.groups.list", respond)

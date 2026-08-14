@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   readSessionCustomGroupNames,
   readSessionCustomGroups,
+  readSessionGroupDefaults,
+  mergeSessionGroupDefaults,
   readSidebarSectionOrder,
 } from "./custom-groups.ts";
 
@@ -16,7 +18,7 @@ describe("session group catalog readers", () => {
     expect(readSessionCustomGroupNames(null)).toEqual([]);
   });
 
-  it("reads New Session defaults without trusting malformed fields", () => {
+  it("keeps the read-scoped catalog path-free", () => {
     expect(
       readSessionCustomGroups({
         groups: [
@@ -25,6 +27,25 @@ describe("session group catalog readers", () => {
         ],
       }),
     ).toEqual([
+      { name: "Client", position: 4 },
+      { name: "Local", position: 1 },
+    ]);
+  });
+
+  it("reads and merges write-scoped New Session defaults", () => {
+    const groups = readSessionCustomGroups({
+      groups: [
+        { name: "Client", position: 4 },
+        { name: "Local", position: 1 },
+      ],
+    });
+    const defaults = readSessionGroupDefaults({
+      defaults: [
+        { name: " Client ", cwd: " /repos/client ", worktree: true },
+        { name: "Local", cwd: 42, worktree: false },
+      ],
+    });
+    expect(mergeSessionGroupDefaults(groups, defaults)).toEqual([
       { name: "Client", position: 4, cwd: "/repos/client", worktree: true },
       { name: "Local", position: 1, worktree: false },
     ]);

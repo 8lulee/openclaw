@@ -14,6 +14,7 @@ import {
 import {
   deleteSessionGroup,
   ensureSessionGroupRegistered,
+  listSessionGroupDefaults,
   listSidebarSectionOrder,
   listSessionGroups,
   putSessionGroups,
@@ -118,7 +119,7 @@ describe("session groups catalog", () => {
     ).toEqual({ name: "sidebar_sections" });
   });
 
-  it("lazily adds New Session defaults columns to an existing group catalog", () => {
+  it("keeps catalog reads write-free and adds defaults columns only on save", () => {
     const databasePath = openOpenClawStateDatabase({ env }).path;
     closeOpenClawStateDatabaseForTest();
     const { DatabaseSync } = requireNodeSqlite();
@@ -135,30 +136,32 @@ describe("session groups catalog", () => {
     );
 
     expect(listSessionGroups(env)).toEqual([]);
+    expect(listSessionGroupDefaults(env)).toEqual([]);
     const columns = openOpenClawStateDatabase({ env })
       .db.prepare("PRAGMA table_info(session_groups)")
       .all() as Array<{ name: string }>;
-    expect(columns.map((column) => column.name)).toEqual(
+    expect(columns.map((column) => column.name)).not.toEqual(
+      expect.arrayContaining(["cwd", "worktree"]),
+    );
+
+    updateSessionGroupDefaults("Client", { cwd: "/repos/client", worktree: true }, env);
+    const afterSave = openOpenClawStateDatabase({ env })
+      .db.prepare("PRAGMA table_info(session_groups)")
+      .all() as Array<{ name: string }>;
+    expect(afterSave.map((column) => column.name)).toEqual(
       expect.arrayContaining(["cwd", "worktree"]),
     );
   });
 
   it("preserves New Session defaults through reorder and rename", async () => {
     putSessionGroups(["Client", "Other"], undefined, env);
-    expect(
-      updateSessionGroupDefaults("Client", { cwd: "/repos/client", worktree: true }, env),
-    ).toContainEqual({
-      name: "Client",
-      position: 0,
-      cwd: "/repos/client",
-      worktree: true,
-    });
+    updateSessionGroupDefaults("Client", { cwd: "/repos/client", worktree: true }, env);
 
     putSessionGroups(["Other", "Client"], undefined, env);
     await renameSessionGroup({ cfg, name: "Client", to: "Customer", env });
-    expect(listSessionGroups(env)).toContainEqual({
+    expect(listSessionGroups(env)).toContainEqual({ name: "Customer", position: 1 });
+    expect(listSessionGroupDefaults(env)).toContainEqual({
       name: "Customer",
-      position: 1,
       cwd: "/repos/client",
       worktree: true,
     });

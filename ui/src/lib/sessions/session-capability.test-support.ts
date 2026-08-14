@@ -14,7 +14,11 @@ export function sessionsResult(
   };
 }
 
-export function createGatewayHarness(client: GatewayBrowserClient, featureMethods?: string[]) {
+export function createGatewayHarness(
+  client: GatewayBrowserClient,
+  featureMethods?: string[],
+  scopes?: string[],
+) {
   let snapshot: {
     client: GatewayBrowserClient | null;
     phase: "connected" | "reconnecting";
@@ -29,7 +33,10 @@ export function createGatewayHarness(client: GatewayBrowserClient, featureMethod
     hello:
       featureMethods === undefined
         ? null
-        : ({ features: { methods: featureMethods } } as GatewayHelloOk),
+        : ({
+            ...(scopes ? { auth: { role: "operator", scopes } } : {}),
+            features: { methods: featureMethods },
+          } as GatewayHelloOk),
   };
   const listeners = new Set<(next: typeof snapshot) => void>();
   const eventListeners = new Set<(event: GatewayEventFrame) => void>();

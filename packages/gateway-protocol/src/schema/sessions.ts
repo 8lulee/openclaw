@@ -567,6 +567,11 @@ export const SessionsGroupsListParamsSchema = closedObject({});
 export const SessionGroupSchema = closedObject({
   name: SessionLabelString,
   position: Type.Integer({ minimum: 0 }),
+});
+
+/** Write-scoped New Session defaults for one custom group. */
+export const SessionGroupDefaultsSchema = closedObject({
+  name: SessionLabelString,
   cwd: Type.Optional(NonEmptyString),
   worktree: Type.Optional(Type.Boolean()),
 });
@@ -577,6 +582,12 @@ const SidebarSectionIdString = Type.String({ minLength: 1, maxLength: 512 });
 export const SessionsGroupsListResultSchema = closedObject({
   groups: Type.Array(SessionGroupSchema),
   sectionOrder: Type.Optional(Type.Array(SidebarSectionIdString, { maxItems: 232 })),
+});
+
+/** Lists group defaults separately from the read-scoped group catalog. */
+export const SessionsGroupsDefaultsListParamsSchema = closedObject({});
+export const SessionsGroupsDefaultsListResultSchema = closedObject({
+  defaults: Type.Array(SessionGroupDefaultsSchema),
 });
 
 /** Replaces the ordered group catalog; creates listed names, keeps member categories untouched. */
@@ -842,6 +853,12 @@ export type SessionsDeleteParams = Static<typeof SessionsDeleteParamsSchema>;
 export type SessionGroup = Static<typeof SessionGroupSchema>;
 export type SessionsGroupsListParams = Static<typeof SessionsGroupsListParamsSchema>;
 export type SessionsGroupsListResult = Static<typeof SessionsGroupsListResultSchema>;
+export type SessionsGroupsDefaultsListParams = Static<
+  typeof SessionsGroupsDefaultsListParamsSchema
+>;
+export type SessionsGroupsDefaultsListResult = Static<
+  typeof SessionsGroupsDefaultsListResultSchema
+>;
 export type SessionsGroupsPutParams = Static<typeof SessionsGroupsPutParamsSchema>;
 export type SessionsGroupsRenameParams = Static<typeof SessionsGroupsRenameParamsSchema>;
 export type SessionsGroupsUpdateParams = Static<typeof SessionsGroupsUpdateParamsSchema>;

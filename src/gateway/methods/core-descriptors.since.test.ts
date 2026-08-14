@@ -83,6 +83,7 @@ const TRAIN_2026_7_METHODS = [
 const CURRENT_TRAIN_METHODS = [
   "sessions.patchMany",
   "sessions.groups.update",
+  "sessions.groups.defaults.list",
   "sessions.recover",
   "update.hold",
   "sessions.catalog.startTerminal",

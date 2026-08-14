@@ -221,6 +221,7 @@ const defaultControlUiFeatureMethods = [
   "sessions.dispatch",
   "sessions.fork",
   "sessions.groups.delete",
+  "sessions.groups.defaults.list",
   "sessions.groups.list",
   "sessions.groups.put",
   "sessions.groups.rename",
@@ -1058,16 +1059,23 @@ function installControlUiMockGateway(
   }
 
   function groupsPayload(): {
-    groups: Array<{ name: string; position: number; cwd?: string; worktree?: boolean }>;
+    groups: Array<{ name: string; position: number }>;
     sectionOrder: string[];
   } {
     return {
-      groups: groupsState.names.map((name, position) => ({
-        name,
-        position,
-        ...groupsState.defaults[name],
-      })),
+      groups: groupsState.names.map((name, position) => ({ name, position })),
       sectionOrder: [...groupsState.sectionOrder],
+    };
+  }
+
+  function groupDefaultsPayload(): {
+    defaults: Array<{ name: string; cwd?: string; worktree?: boolean }>;
+  } {
+    return {
+      defaults: groupsState.names.flatMap((name) => {
+        const defaults = groupsState.defaults[name];
+        return defaults ? [{ name, ...defaults }] : [];
+      }),
     };
   }
 
@@ -1760,6 +1768,8 @@ function installControlUiMockGateway(
       }
       case "sessions.groups.list":
         return groupsPayload();
+      case "sessions.groups.defaults.list":
+        return groupDefaultsPayload();
       case "sessions.groups.put": {
         groupsState.names = normalizedGroupNames(isRecord(params) ? params.names : undefined);
         if (isRecord(params) && Array.isArray(params.sectionOrder)) {

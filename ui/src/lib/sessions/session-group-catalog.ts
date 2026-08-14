@@ -4,7 +4,9 @@ import { readSessionMethodAccess } from "../session-method-access.ts";
 import {
   readSessionCustomGroupNames,
   readSessionCustomGroups,
+  readSessionGroupDefaults,
   readSidebarSectionOrder,
+  mergeSessionGroupDefaults,
   type SessionGroupSettings,
 } from "./custom-groups.ts";
 import type {
@@ -26,6 +28,7 @@ type SessionGroupCatalogHost = {
 
 const LEGACY_GROUPS_STORAGE_KEY = "openclaw:sessions:custom-groups";
 const GROUPS_LIST_METHOD = "sessions.groups.list";
+const GROUP_DEFAULTS_LIST_METHOD = "sessions.groups.defaults.list";
 
 function readLegacyStoredGroups(): string[] {
   try {
@@ -105,6 +108,28 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
     throw error;
   };
 
+  const loadDefaults = async (
+    scope: SessionConnectionScope,
+    settings: readonly SessionGroupSettings[],
+  ): Promise<SessionGroupSettings[]> => {
+    const snapshot = host.snapshot();
+    const access = readSessionMethodAccess(snapshot, {
+      method: GROUP_DEFAULTS_LIST_METHOD,
+      requiredScope: "operator.write",
+    });
+    if (
+      !access.allowed ||
+      isGatewayMethodAdvertised(snapshot, GROUP_DEFAULTS_LIST_METHOD) !== true
+    ) {
+      return [...settings];
+    }
+    const listed = await scope.client.request(GROUP_DEFAULTS_LIST_METHOD, {});
+    if (!host.connection.isCurrent(scope)) {
+      return [];
+    }
+    return mergeSessionGroupDefaults(settings, readSessionGroupDefaults(listed));
+  };
+
   const loadAttempt = async (
     scope: SessionConnectionScope,
     generation: number,
@@ -139,6 +164,10 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
         } catch {
           // The gateway catalog is canonical even when browser cleanup fails.
         }
+      }
+      settings = await loadDefaults(scope, settings);
+      if (!host.connection.isCurrent(scope) || generation !== loadGeneration) {
+        return;
       }
       publishCatalog(settings, sectionOrder);
     } catch (error) {
@@ -198,7 +227,10 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
       if (!host.connection.isCurrent(scope)) {
         return "stale";
       }
-      publishCatalog(readSessionCustomGroups(result), readSidebarSectionOrder(result));
+      publishCatalog(
+        mergeSessionGroupDefaults(readSessionCustomGroups(result), host.readState().groupSettings),
+        readSidebarSectionOrder(result),
+      );
       return "completed";
     } catch (error) {
       return finishMutationFailure(host.connection.isCurrent(scope), error);
@@ -215,7 +247,17 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
       if (!host.connection.isCurrent(scope)) {
         return "stale";
       }
-      publishCatalog(readSessionCustomGroups(result), readSidebarSectionOrder(result));
+      const currentSettings = host.readState().groupSettings;
+      const source = currentSettings.find((group) => group.name === from);
+      const target = currentSettings.find((group) => group.name === to);
+      const current = currentSettings.filter((group) => group.name !== from);
+      if (!target && source) {
+        current.push({ ...source, name: to });
+      }
+      publishCatalog(
+        mergeSessionGroupDefaults(readSessionCustomGroups(result), current),
+        readSidebarSectionOrder(result),
+      );
       // Mutation response commits before a background member-row reconciliation.
       void host.refreshRows();
       return "completed";
@@ -234,7 +276,13 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
       if (!host.connection.isCurrent(scope)) {
         return "stale";
       }
-      publishCatalog(readSessionCustomGroups(result), readSidebarSectionOrder(result));
+      publishCatalog(
+        mergeSessionGroupDefaults(
+          readSessionCustomGroups(result),
+          host.readState().groupSettings.filter((group) => group.name !== name),
+        ),
+        readSidebarSectionOrder(result),
+      );
       void host.refreshRows();
       return "completed";
     } catch (error) {
@@ -255,7 +303,20 @@ export function createSessionGroupCatalog(host: SessionGroupCatalogHost) {
       if (!host.connection.isCurrent(scope)) {
         return "stale";
       }
-      publishCatalog(readSessionCustomGroups(result), readSidebarSectionOrder(result));
+      const current = host.readState().groupSettings.find((group) => group.name === name);
+      const updated: SessionGroupSettings = {
+        name,
+        position: current?.position ?? 0,
+        ...(defaults.cwd ? { cwd: defaults.cwd } : {}),
+        worktree: defaults.worktree,
+      };
+      publishCatalog(
+        mergeSessionGroupDefaults(readSessionCustomGroups(result), [
+          ...host.readState().groupSettings.filter((group) => group.name !== name),
+          updated,
+        ]),
+        readSidebarSectionOrder(result),
+      );
       return "completed";
     } catch (error) {
       return finishMutationFailure(host.connection.isCurrent(scope), error);

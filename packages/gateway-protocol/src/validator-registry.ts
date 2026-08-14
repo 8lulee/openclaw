@@ -261,6 +261,12 @@ export const validateSessionsResetParams = compile(S.SessionsResetParamsSchema);
 export const validateSessionsDeleteParams = compile(S.SessionsDeleteParamsSchema);
 export const validateSessionsGroupsListParams = compile(S.SessionsGroupsListParamsSchema);
 export const validateSessionsGroupsListResult = compile(S.SessionsGroupsListResultSchema);
+export const validateSessionsGroupsDefaultsListParams = compile(
+  S.SessionsGroupsDefaultsListParamsSchema,
+);
+export const validateSessionsGroupsDefaultsListResult = compile(
+  S.SessionsGroupsDefaultsListResultSchema,
+);
 export const validateSessionsGroupsPutParams = compile(S.SessionsGroupsPutParamsSchema);
 export const validateSessionsGroupsRenameParams = compile(S.SessionsGroupsRenameParamsSchema);
 export const validateSessionsGroupsUpdateParams = compile(S.SessionsGroupsUpdateParamsSchema);
