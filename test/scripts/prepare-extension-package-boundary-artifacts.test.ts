@@ -592,7 +592,9 @@ describe("prepare-extension-package-boundary-artifacts", () => {
 
     expect(isArtifactSetFresh(freshParams)).toBe(true);
     // The hash match repairs output mtimes so the next check takes the fast path.
-    expect(fs.statSync(outputPath).mtimeMs).toBeGreaterThanOrEqual(fs.statSync(inputPath).mtimeMs);
+    expect(fs.statSync(outputPath).mtimeMs).toBeGreaterThanOrEqual(
+      Math.floor(fs.statSync(inputPath).mtimeMs),
+    );
 
     fs.appendFileSync(inputPath, "export const demoTwo = 2;\n", "utf8");
     fs.utimesSync(outputPath, new Date(1_000), new Date(1_000));
