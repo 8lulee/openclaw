@@ -9,6 +9,12 @@ const WORKTREE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
  */
 export type NewSessionVisibility = "normal" | "draft" | "incognito";
 
+export type DraftSessionCreateOverrides = {
+  message?: string;
+  attachments?: unknown[];
+  visibility?: NewSessionVisibility;
+};
+
 export function canStartSessionAsDraft(params: {
   allowedVisibilities?: readonly string[];
   hasMultipleIdentities?: boolean;

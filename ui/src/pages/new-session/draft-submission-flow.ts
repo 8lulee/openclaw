@@ -27,6 +27,7 @@ import { NewSessionComposerTextareaController } from "./composer.ts";
 import {
   buildDraftSessionCreateParams as assembleDraftSessionCreateParams,
   canStartSessionAsDraft,
+  type DraftSessionCreateOverrides,
   isWorktreeNameValid,
   type NewSessionVisibility,
 } from "./create-params.ts";
@@ -147,11 +148,7 @@ export class DraftSubmissionFlow {
   }
 
   private buildDraftSessionCreateParams(
-    options: {
-      message?: string;
-      attachments?: unknown[];
-      visibility?: NewSessionVisibility;
-    } = {},
+    options: DraftSessionCreateOverrides = {},
   ): Record<string, unknown> {
     return assembleDraftSessionCreateParams({
       agentId: this.place.agentId,
