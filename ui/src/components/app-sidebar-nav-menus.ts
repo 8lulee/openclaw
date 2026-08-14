@@ -20,6 +20,7 @@ import { shouldHandleNavigationClick } from "../lib/navigation-click.ts";
 import { pluginTabSearch } from "../pages/plugin/route.ts";
 import type { SidebarWorkboardBoard, SidebarWorkboardRenderers } from "./app-sidebar-workboard.ts";
 import { icons, type IconName } from "./icons.ts";
+import type { SidebarAutomationAttention } from "./sidebar-attention-items.ts";
 import { consumeDropdownKeyboardDismissal, trackDropdownKeyboardDismissal } from "./web-awesome.ts";
 
 type SidebarMenuPosition = { x: number; y: number };
@@ -61,7 +62,26 @@ type SidebarNavRouteParams = {
   onNavigate: () => void;
   onPreload: (event: Event, immediate?: boolean) => void;
   onCancelPreload: (event: Event) => void;
+  attention?: SidebarAutomationAttention;
 };
+
+function renderAutomationAttentionIndicator(attention: SidebarAutomationAttention | undefined) {
+  if (!attention?.count || !attention.severity) {
+    return nothing;
+  }
+  const label = t(
+    attention.count === 1
+      ? "attention.automationNeedsAttention"
+      : "attention.automationsNeedAttention",
+    { count: String(attention.count) },
+  );
+  return html`<span
+    class="sidebar-automation-attention-badge sidebar-automation-attention-badge--${attention.severity}"
+    role="img"
+    aria-label=${label}
+    >${attention.count > 9 ? "9+" : attention.count}</span
+  >`;
+}
 
 export function renderSidebarNavRoute(params: SidebarNavRouteParams) {
   return html`
@@ -85,6 +105,7 @@ export function renderSidebarNavRoute(params: SidebarNavRouteParams) {
         >${icons[navigationIconForRoute(params.routeId)]}</span
       >
       <span class="nav-item__text">${titleForRoute(params.routeId)}</span>
+      ${renderAutomationAttentionIndicator(params.attention)}
     </a>
   `;
 }
@@ -130,6 +151,7 @@ type SidebarMoreMenuParams = SidebarMenuNavigationHandlers & {
   activeRouteId: NavigationRouteId | undefined;
   activeWorkboardBoardId: string;
   sidebarEntries: readonly string[];
+  automationAttention?: SidebarAutomationAttention;
   isRouteEnabled: (routeId: NavigationRouteId) => boolean;
   onEditPinnedItems: () => void;
   onTabAway: () => void;
@@ -161,6 +183,9 @@ function renderMoreMenuRoute(params: SidebarMoreMenuParams, routeId: SidebarNavR
           >${icons[navigationIconForRoute(routeId)]}</span
         >
         <span class="sidebar-customize-menu__text">${titleForRoute(routeId)}</span>
+        ${routeId === "cron"
+          ? renderAutomationAttentionIndicator(params.automationAttention)
+          : nothing}
       </a>
     </wa-dropdown-item>
   `;

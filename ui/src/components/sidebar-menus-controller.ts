@@ -36,6 +36,7 @@ import type {
   SessionOrganizerControllerHost,
 } from "./session-organizer-controller.ts";
 import type { SessionCreatorOption } from "./session-owner-chip.ts";
+import type { SidebarAutomationAttention } from "./sidebar-attention-items.ts";
 
 type SidebarMenuAgent = {
   id: string;
@@ -100,6 +101,7 @@ export interface SidebarMenusControllerHost
   readonly sessionCreatorOptions: readonly SessionCreatorOption[];
   readonly sessionOwnershipVisible: boolean;
   readonly sidebarEntries: readonly string[];
+  readonly sidebarAutomationAttention?: SidebarAutomationAttention;
   readonly catalogProjectGrouping: CatalogProjectGrouping;
   setCatalogProjectGrouping(grouping: CatalogProjectGrouping): void;
   hideSessionCatalog(catalogId: string): void;
@@ -576,6 +578,7 @@ export class SidebarMenusController implements ReactiveController, SidebarMenusC
       active:
         isSidebarRouteActive(this.host.activeRouteId, routeId) &&
         !(routeId === "workboard" && this.activeWorkboardBoardIsPinned()),
+      attention: routeId === "cron" ? this.host.sidebarAutomationAttention : undefined,
       onNavigate: () => {
         this.host.onNavigate?.(routeId, sessionTarget?.options);
       },
